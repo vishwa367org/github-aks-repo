@@ -1,0 +1,9 @@
+node_modules
+.git
+.github
+k8s
+.env
+.env.*
+npm-debug.log
+README.md
+app.test.js
