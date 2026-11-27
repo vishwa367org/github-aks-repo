@@ -78,3 +78,100 @@ jobs:
       - name: Logout from ACR
         if: always()
         run: docker logout "$ACR_LOGIN_SERVER"
+  
+  kubernetes-test:
+    name: Kubernetes Deployment Test
+    needs: build-and-push
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Azure Login using OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to ACR
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Pull Docker Image from ACR
+        run: |
+          docker pull "$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA"
+
+      - name: Install KIND
+        run: |
+          curl -fsSL \
+            https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 \
+            -o kind
+          chmod +x kind
+          sudo mv kind /usr/local/bin/kind
+          kind version
+
+      - name: Create Kubernetes Cluster
+        run: |
+          kind create cluster \
+            --name github-aks-demo \
+            --wait 180s
+
+      - name: Verify Cluster
+        run: kubectl get nodes
+
+      - name: Load ACR Image into KIND
+        run: |
+          kind load docker-image \
+            "$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA" \
+            --name github-aks-demo
+
+      - name: Deploy Application
+        run: |
+          kubectl set image \
+            -f k8s/deployment.yaml \
+            nodejs-app="$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA" \
+            --local -o yaml | kubectl apply -f -
+
+          kubectl apply -f k8s/service.yaml
+
+      - name: Verify Deployment
+        run: |
+          kubectl rollout status \
+            deployment/nodejs-app --timeout=180s
+
+          kubectl get deployments
+          kubectl get pods -o wide
+          kubectl get services
+
+      - name: Test Application Endpoint
+        run: |
+          kubectl port-forward \
+            service/nodejs-service 8080:80 \
+            > /tmp/port-forward.log 2>&1 &
+
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+
+          curl --fail --retry 15 \
+            --retry-connrefused --retry-delay 2 \
+            http://127.0.0.1:8080/health
+
+          echo ""
+          curl --fail http://127.0.0.1:8080/
+
+      - name: Debug Deployment Failure
+        if: failure()
+        run: |
+          kubectl get pods -o wide || true
+          kubectl describe pods || true
+          kubectl get events || true
+
+      - name: Cleanup KIND Cluster
+        if: always()
+        run: kind delete cluster --name github-aks-demo
