@@ -1,0 +1,14 @@
+{
+  "name": "github-aks-demo",
+  "version": "1.0.0",
+  "description": "Node.js CI/CD application for Azure AKS",
+  "main": "app.js",
+  "private": true,
+  "scripts": {
+    "start": "node app.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
