@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  ACR_NAME: acrgithubaksdemo123
+  ACR_NAME: acrgithubaksdemo007
   ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
   IMAGE_NAME: nodejs-app
 
