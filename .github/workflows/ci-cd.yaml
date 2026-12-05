@@ -113,7 +113,7 @@ jobs:
 
       - name: Pull Docker Image from ACR
         run: |
-          docker pull "$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA"
+          docker pull --platform linux/amd64 "$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA"
 
       - name: Install KIND
         run: |
@@ -135,9 +135,19 @@ jobs:
 
       - name: Load ACR Image into KIND
         run: |
-          kind load docker-image \
-            "$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA" \
+          docker image save \
+            --platform linux/amd64 \
+            --output /tmp/nodejs-app.tar \
+            "$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA"
+
+          kind load image-archive \
+            /tmp/nodejs-app.tar \
             --name github-aks-demo
+      
+      - name: Verify Loaded Image in KIND
+        run: |
+          docker exec github-aks-demo-control-plane \
+            crictl images
 
       - name: Deploy Application
         run: |
@@ -147,7 +157,7 @@ jobs:
             --local -o yaml | kubectl apply -f -
 
           kubectl apply -f k8s/service.yaml
-
+      
       - name: Verify Deployment
         run: |
           kubectl rollout status \
