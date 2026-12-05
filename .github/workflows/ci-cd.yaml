@@ -126,9 +126,22 @@ jobs:
 
       - name: Create Kubernetes Cluster
         run: |
-          kind create cluster \
-            --name github-aks-demo \
-            --wait 180s
+          IMAGE="$ACR_LOGIN_SERVER/$IMAGE_NAME:$GITHUB_SHA"
+      
+          echo "Saving image for linux/amd64..."
+      
+          docker image save \
+            --platform linux/amd64 \
+            --output /tmp/nodejs-app.tar \
+            "$IMAGE"
+      
+          echo "Loading image archive into KIND..."
+      
+          kind load image-archive \
+            /tmp/nodejs-app.tar \
+            --name github-aks-demo
+      
+          echo "Image loaded successfully!"
 
       - name: Verify Cluster
         run: kubectl get nodes
